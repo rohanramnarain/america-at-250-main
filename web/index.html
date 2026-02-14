@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Race Sentiment Explorer</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Space Grotesk", "Segoe UI", Helvetica, Arial, sans-serif;
+        background: #090a12;
+        color: #f6f7fb;
+        --plot-tooltip-color: #0b0d18;
+        --plot-tooltip-background: #fdfdfd;
+        --plot-tooltip-border: rgba(10, 13, 30, 0.25);
+      }
+
+      body {
+        margin: 0;
+        color: #0b0d18;
+        min-height: 100vh;
+        background: #090a12;
+      }
+
+      main {
+        width: min(960px, 100%);
+        margin: 0 auto;
+        padding: clamp(1.75rem, 6vw, 2.5rem)
+          clamp(1rem, 5vw, 1.5rem)
+          clamp(2.5rem, 8vw, 3.25rem);
+        color: #f6f7fb;
+        box-sizing: border-box;
+      }
+
+      header h1 {
+        margin: 0 0 0.5rem 0;
+        font-size: clamp(2rem, 5vw, 3rem);
+        letter-spacing: -0.02em;
+      }
+
+      header p {
+        margin: 0.25rem 0 0;
+        color: #c9cbd6;
+        font-size: 1rem;
+        max-width: 72ch;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin: clamp(1.5rem, 5vw, 2rem) 0;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 1rem 1.25rem;
+        box-sizing: border-box;
+      }
+
+      .controls label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #7c7f92;
+        flex: 1 1 220px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+
+      select {
+        width: 100%;
+        padding: 0.55rem 0.75rem;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(6, 6, 10, 0.65);
+        color: inherit;
+        font-size: 1rem;
+        min-height: 44px;
+      }
+
+      #chart {
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 20px;
+        padding: clamp(0.75rem, 3vw, 1rem);
+        min-height: 320px;
+        overflow-x: auto;
+      }
+
+      .stats {
+        margin-top: 1.5rem;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 1rem;
+      }
+
+      .stat-card {
+        padding: 1rem;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+      }
+
+      .stat-card span {
+        display: block;
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: #9ca0b5;
+        margin-bottom: 0.45rem;
+      }
+
+      .stat-card strong {
+        font-size: 1.4rem;
+      }
+
+      .detail-panel {
+        margin-top: 1.25rem;
+        padding: 1rem 1.25rem;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+        color: #e5e7f5;
+        min-height: 84px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+
+      .detail-panel strong {
+        font-size: 1rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #9ca0b5;
+      }
+
+      .detail-panel span {
+        font-size: 1.1rem;
+      }
+
+      .sentence-samples {
+        margin-top: 0.75rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        padding-top: 0.75rem;
+      }
+
+      .sentence-samples em {
+        font-style: normal;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-size: 0.8rem;
+        color: #9ca0b5;
+        display: block;
+        margin-bottom: 0.4rem;
+      }
+
+      .sentence-samples ul {
+        list-style: decimal;
+        padding-left: 1.25rem;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+      }
+
+      .sentence-samples li {
+        font-size: 0.95rem;
+        color: #f6f7fb;
+        line-height: 1.4;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+
+      .sentences-empty {
+        font-size: 0.9rem;
+        color: #c9cbd6;
+      }
+
+      .notes {
+        margin-top: 2rem;
+        font-size: 0.9rem;
+        color: #aeb0c2;
+        word-break: break-word;
+      }
+
+      .notes code {
+        font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+        font-size: 0.85rem;
+        padding: 0.1rem 0.25rem;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.05);
+      }
+
+      .plot-tooltip,
+      .plot-tooltip *,
+      .plot-tip,
+      .plot-tip *,
+      .plot-tip .plot-tip-body {
+        color: var(--plot-tooltip-color) !important;
+        background: var(--plot-tooltip-background) !important;
+        background-color: var(--plot-tooltip-background) !important;
+        border: 1px solid var(--plot-tooltip-border) !important;
+        border-radius: 10px !important;
+        box-shadow: 0 8px 24px rgba(3, 4, 12, 0.2);
+        font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      }
+
+      .plot-tip .plot-tip-body strong,
+      .plot-tip .plot-tip-body span,
+      .plot-tip-body div {
+        color: var(--plot-tooltip-color) !important;
+      }
+
+      @media (max-width: 600px) {
+        .controls {
+          flex-direction: column;
+        }
+
+        .stats {
+          grid-template-columns: 1fr;
+        }
+
+        .detail-panel {
+          padding: 0.85rem 1rem;
+        }
+
+        header h1 {
+          font-size: clamp(1.75rem, 8vw, 2.5rem);
+        }
+
+        header p {
+          font-size: 0.95rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Sentiment of the Republic: Racial Narratives in Open U.S. History Textbooks, 1776-Present</h1>
+        <p>
+          Compare how U.S. history textbooks describe each racial group decade by
+          decade. Switch between VADER and transformer sentiment scores and use
+          the controls below to inspect specific decades and sentences.
+        </p>
+      </header>
+
+      <section class="controls">
+        <label>
+          Race focus
+          <select id="race-select"></select>
+        </label>
+        <label>
+          Sentiment model
+          <select id="metric-select">
+            <option value="sentiment_vader">VADER (rule-based)</option>
+            <option value="sentiment_transformer">
+              DistilBERT (transformer)
+            </option>
+          </select>
+        </label>
+        <label>
+          Decade focus
+          <select id="decade-select" disabled>
+            <option value="">Select a race</option>
+          </select>
+        </label>
+      </section>
+
+      <section id="chart"></section>
+
+      <section id="detail-panel" class="detail-panel">
+        <strong>Race + decade details</strong>
+        <span>Select a race and decade to see sentiment scores, counts, and sample sentences.</span>
+      </section>
+
+      <section id="stats" class="stats"></section>
+
+      <section class="notes">
+        <h2 style="margin-top:0">America at 250 — Race Sentiment Project</h2>
+        <p>
+          This explorer mirrors the repository README so viewers can understand
+          both the civic story and the technical machinery driving the chart.
+          Everything starts from an automated pipeline that downloads open U.S.
+          history textbooks, parses every sentence mentioning a racial group, and
+          scores tone with VADER plus DistilBERT.
+        </p>
+
+        <h3>Quick Start for developers</h3>
+        <ol>
+          <li>Use Python 3.10+ (repo tested on 3.13 with <code>venv</code>).</li>
+          <li>
+            Install deps via <code>pip install -r requirements.txt</code>
+            (pandas, pdfplumber, nltk, transformers, torch, tqdm, matplotlib,
+            requests).
+          </li>
+          <li>
+            Run <code>python src/race_sentiment_project.py</code> — the script
+            downloads PDFs once and reuses cached files.
+          </li>
+          <li>
+            Outputs land in <code>data/processed/</code> and figures sit in
+            <code>outputs/figures/</code>. Copy both
+            <code>race_sent_timeseries_combined.csv</code> and
+            <code>race_sentences_with_sentiment_both_models.csv</code> into this
+            <code>web/</code> folder (or host them elsewhere and update
+            <code>DATA_URL</code> / <code>SENTENCES_URL</code> inside
+            <code>web/main.js</code>).
+          </li>
+        </ol>
+
+        <h3>What the pipeline stores</h3>
+        <ul>
+          <li>
+            <code>all_sentences_raw.csv</code>: every textbook sentence plus
+            inferred historical decade.
+          </li>
+          <li>
+            <code>race_sentences_with_sentiment_both_models.csv</code>: one row
+            per (sentence, race) with VADER + transformer scores.
+          </li>
+          <li>
+            <code>race_sent_timeseries_{vader,transformer}.csv</code> and
+            <code>race_sent_timeseries_combined.csv</code>: race × decade means
+            plus sentence counts (the file powering this viz).
+          </li>
+          <li>
+            Figures: VADER + transformer PNGs saved to
+            <code>outputs/figures/</code>.
+          </li>
+        </ul>
+
+        <h3>Non-technical reader takeaway</h3>
+        <p>
+          The chart answers: “How did U.S. history textbooks talk about each
+          racial group across 250 years?” Positive scores indicate more favorable
+          language, negative scores flag harsher descriptions. Switch models to
+          compare human-tuned (VADER) and neural (DistilBERT) perspectives, then
+          use the race/decade selectors to inspect particular moments or choose
+          “ALL” to see how groups diverge.
+        </p>
+
+        <h3>Method &amp; interpretation FAQ</h3>
+
+        <h4>How did you score sentiments?</h4>
+        <p>
+          Each sentence that mentions a race term is scored two ways, then
+          averaged by race and decade.
+        </p>
+        <ul>
+          <li>
+            <strong>VADER (rule-based):</strong> returns a compound score from
+            -1 to +1 using a hand-built sentiment lexicon and grammar rules.
+          </li>
+          <li>
+            <strong>DistilBERT (transformer):</strong> predicts POSITIVE or
+            NEGATIVE with confidence. We convert that to a signed score:
+            positive confidence becomes +value, negative confidence becomes
+            -value.
+          </li>
+        </ul>
+        <p>
+          <strong>Example:</strong> If a sentence about Indigenous people is
+          scored -0.62 by VADER and NEGATIVE (0.91) by DistilBERT, the stored
+          transformer score is -0.91. If that decade has 20 such sentences, the
+          chart point is the mean of those 20 sentence-level values.
+        </p>
+
+        <h4>
+          What’s the significance of looking at the transformer vs. rules-based
+          chart?
+        </h4>
+        <p>
+          Viewing both helps separate robust trends from model-specific behavior.
+        </p>
+        <ul>
+          <li>
+            <strong>When both models move together:</strong> that is a stronger
+            signal that language tone actually shifted in that decade.
+          </li>
+          <li>
+            <strong>When they diverge:</strong> inspect examples; VADER may react
+            strongly to explicit valence words, while DistilBERT can pick up
+            context and phrasing patterns that lexicons miss.
+          </li>
+        </ul>
+        <p>
+          <strong>Example:</strong> A sentence like “Despite discrimination,
+          activists achieved legal victories” may get mixed treatment: negative
+          wording (“discrimination”) can pull VADER down, while DistilBERT may
+          weigh the full context more positively.
+        </p>
+
+        <h4>
+          Can annotations be added to key chart points to explain high/low
+          sentiment decades?
+        </h4>
+        <p>
+          Yes. This app already has most of the plumbing for explainability: when
+          you select a race and decade, the detail panel shows the exact sentence
+          count and sample sentences that drive that point. An annotation layer
+          can be added by attaching text labels to selected peak/trough decades
+          (for example, top 3 highest and lowest points per race) and displaying
+          representative sentences in-line.
+        </p>
+        <p>
+          <strong>Example annotation text:</strong> “Black/African American,
+          1860s dip: language concentrated in Civil War slavery passages; 42
+          matched sentences; median VADER -0.48.”
+        </p>
+
+        <h4>
+          Some groups appear less often than others. How do you account for that
+          (for example, Asians appearing less than Europeans)?
+        </h4>
+        <p>
+          Your perception is important and expected in this kind of corpus. The
+          chart tracks average sentiment, but confidence in each point depends on
+          how many sentences mention that group in that decade.
+        </p>
+        <ul>
+          <li>
+            <strong>Coverage imbalance:</strong> if Europeans are mentioned far
+            more often, their trend is usually more stable; groups with fewer
+            mentions can show sharper swings from small samples.
+          </li>
+          <li>
+            <strong>How this project handles it:</strong> sentence counts are
+            included in the combined dataset and exposed in the detail panel so
+            you can judge each point’s support.
+          </li>
+          <li>
+            <strong>Best-practice interpretation:</strong> compare both sentiment
+            and count before drawing conclusions, and treat low-count decades as
+            tentative.
+          </li>
+        </ul>
+        <p>
+          <strong>Example:</strong> If Asian/Asian American has 6 matched
+          sentences in one decade versus 120 for White/European American, a large
+          Asian sentiment jump may reflect a few textbook passages rather than a
+          broad change across the corpus.
+        </p>
+
+        <h3>Acknowledgements</h3>
+        <p>
+          Thank you to Professor Allen Hillery and Professor Ellie Frymire at
+          the CUNY Graduate Center for their guidance and support on this
+          project.
+        </p>
+
+        <h3>About the Author</h3>
+        <p>
+          Rohan Ramnarain is a graduate student in the M.S. Data Analysis and
+          Visualization program at the CUNY Graduate Center. His work sits at
+          the intersection of data science, intellectual history, and civic
+          education, with a dedicated focus on how computational methods can
+          illuminate the stories democracies tell about themselves. He has
+          professional private and academic experience in data engineering and
+          applied machine learning and is currently developing digital
+          humanities projects that use large-scale text analysis to study race,
+          citizenship, and education in the United States.
+        </p>
+        <p>
+          GitHub: <a href="https://github.com/rohanramnarain/america-at-250">https://github.com/rohanramnarain/america-at-250</a>
+        </p>
+
+        <p style="margin-top:1rem">
+          Questions or contributions? Open an issue or extend the pipeline by
+          adding textbooks to <code>TEXTBOOK_PDFS</code>, updating
+          <code>RACE_TERMS</code>, or remixing this Observable setup for other
+          civic analyses.
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
