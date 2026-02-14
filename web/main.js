@@ -24,6 +24,7 @@ const state = {
 let data = [];
 let raceOptions = [];
 let sentenceIndex = new Map();
+let resizeFrame = null;
 
 init().catch((err) => {
   console.error(err);
@@ -93,7 +94,34 @@ async function init() {
     render(false);
   });
 
+  window.addEventListener("resize", () => {
+    if (resizeFrame !== null) {
+      cancelAnimationFrame(resizeFrame);
+    }
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = null;
+      render(false);
+    });
+  });
+
   render();
+}
+
+function getPlotLayout() {
+  const containerWidth = Math.floor(
+    chartEl.clientWidth || chartEl.getBoundingClientRect().width || 320
+  );
+  const width = Math.max(280, containerWidth);
+  const isMobile = window.matchMedia("(max-width: 600px)").matches;
+
+  return {
+    width,
+    height: isMobile ? 340 : 420,
+    marginLeft: isMobile ? 44 : 60,
+    marginBottom: isMobile ? 40 : 45,
+    marginTop: isMobile ? 18 : 24,
+    marginRight: isMobile ? 12 : 20,
+  };
 }
 
 function render(resetDecade = true) {
@@ -147,10 +175,15 @@ function render(resetDecade = true) {
     }
   }
 
+  const layout = getPlotLayout();
+
   const plot = Plot.plot({
-    height: 420,
-    marginLeft: 60,
-    marginBottom: 45,
+    width: layout.width,
+    height: layout.height,
+    marginLeft: layout.marginLeft,
+    marginBottom: layout.marginBottom,
+    marginTop: layout.marginTop,
+    marginRight: layout.marginRight,
     x: {
       label: "Decade",
       tickFormat: (d) => d3.format("d")(d),
